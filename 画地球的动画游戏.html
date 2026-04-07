@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>画地球的动画游戏 — 地球是一个蓝色星球</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;overflow:hidden;font-family:'Microsoft YaHei','PingFang SC',sans-serif;background:#000;}
+#canvas-container{width:100%;height:100%;position:relative;}
+canvas{display:block;}
+
+/* 顶部标题 */
+#title-bar{position:absolute;top:10px;left:50%;transform:translateX(-50%);color:#fff;font-size:20px;font-weight:bold;
+  text-shadow:0 0 10px rgba(100,180,255,.8);pointer-events:none;z-index:10;white-space:nowrap;letter-spacing:2px;}
+
+/* 提示信息 */
+#tip{position:absolute;top:48px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,.6);font-size:13px;
+  pointer-events:none;z-index:10;}
+
+/* 底部控制栏 */
+#bottom-bar{position:absolute;bottom:0;left:0;right:0;height:52px;background:rgba(10,15,30,.85);
+  display:flex;align-items:center;justify-content:center;gap:14px;z-index:20;border-top:1px solid rgba(100,160,255,.25);}
+#bottom-bar select,#bottom-bar button{height:34px;border-radius:6px;border:1px solid rgba(100,160,255,.4);
+  background:rgba(20,30,60,.9);color:#cde;font-size:14px;padding:0 14px;cursor:pointer;transition:.2s;}
+#bottom-bar button:hover{background:rgba(50,80,160,.8);}
+#bottom-bar button.primary{background:rgba(40,100,220,.85);color:#fff;font-weight:bold;}
+#bottom-bar button.primary:hover{background:rgba(60,120,240,.95);}
+
+/* 饼状图面板 */
+#pie-panel{position:absolute;bottom:66px;right:16px;width:220px;background:rgba(15,20,40,.92);
+  border:1px solid rgba(100,160,255,.3);border-radius:10px;z-index:15;cursor:move;user-select:none;
+  box-shadow:0 4px 20px rgba(0,0,0,.5);}
+#pie-panel .pie-header{padding:8px 12px;font-size:13px;color:#8ab;border-bottom:1px solid rgba(100,160,255,.15);
+  display:flex;justify-content:space-between;align-items:center;}
+#pie-panel .pie-body{padding:10px;display:flex;flex-direction:column;align-items:center;}
+#pie-canvas{width:160px;height:160px;}
+#pie-legend{width:100%;padding:4px 8px 8px;font-size:12px;color:#acd;}
+.legend-row{display:flex;align-items:center;gap:6px;margin:3px 0;}
+.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+
+/* 教师端面板 */
+#teacher-panel{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(5,10,25,.97);z-index:100;
+  display:none;overflow-y:auto;padding:30px;}
+#teacher-panel h2{color:#adf;font-size:22px;margin-bottom:20px;text-align:center;}
+#teacher-panel table{width:100%;max-width:900px;margin:0 auto;border-collapse:collapse;color:#cde;}
+#teacher-panel th{background:rgba(40,60,120,.6);padding:10px;text-align:center;border:1px solid rgba(100,160,255,.25);}
+#teacher-panel td{padding:8px 10px;text-align:center;border:1px solid rgba(60,80,130,.3);background:rgba(15,20,40,.6);}
+#teacher-panel .back-btn{display:block;margin:24px auto 0;padding:10px 36px;font-size:15px;border-radius:8px;
+  border:1px solid rgba(100,160,255,.4);background:rgba(30,60,140,.7);color:#fff;cursor:pointer;}
+#teacher-panel .back-btn:hover{background:rgba(50,80,180,.9);}
+.status-yes{color:#6f6;font-weight:bold;}
+.status-no{color:#f88;}
+
+/* AI标识 */
+#ai-badge{position:absolute;top:12px;right:16px;color:rgba(100,200,255,.7);font-size:12px;z-index:10;
+  display:flex;align-items:center;gap:5px;pointer-events:none;}
+#ai-badge span{display:inline-block;width:8px;height:8px;border-radius:50%;background:rgba(100,200,255,.8);
+  animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:.5;transform:scale(1);}50%{opacity:1;transform:scale(1.3);}}
+</style>
+</head>
+<body>
+<div id="canvas-container">
+  <div id="title-bar">🌍 地球是一个蓝色星球 — AI互动科学课</div>
+  <div id="tip">双击地球上的大洲或大洋进行涂色 | 拖动旋转 | 滚轮缩放</div>
+  <div id="ai-badge"><span></span> AI 驱动</div>
+</div>
+
+<div id="pie-panel">
+  <div class="pie-header"><span>涂色统计</span><span style="font-size:11px;color:#678;">可拖拽</span></div>
+  <div class="pie-body">
+    <canvas id="pie-canvas" width="320" height="320"></canvas>
+    <div id="pie-legend"></div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <select id="group-select"></select>
+  <button class="primary" id="submit-btn">📤 提交涂色结果</button>
+  <button id="reset-btn">🔄 重置</button>
+  <button id="teacher-btn">👩‍🏫 教师端</button>
+</div>
+
+<div id="teacher-panel">
+  <h2>👩‍🏫 教师端 — 小组提交信息总览</h2>
+  <table id="teacher-table">
+    <thead><tr><th>小组编号</th><th>提交状态</th><th>未涂色数量</th><th>已涂色<br>大洲(绿色)占比</th><th>已涂色<br>大洋(蓝色)占比</th><th>总涂色占比</th></tr></thead>
+    <tbody id="teacher-tbody"></tbody>
+  </table>
+  <button class="back-btn" id="back-btn">返回学生端</button>
+</div>
+
+<script type="importmap">
+{
+  "imports":{
+    "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+/* ============================================================
+   1. 大洲 & 大洋 数据
+   ============================================================ */
+const CONTINENTS = {
+  asia:{
+    name:'亚洲', pct:8.59, labelLng:85, labelLat:40,
+    polys:[[
+      /* 博斯普鲁斯海峡→土耳其南海岸 */
+      [29,41],[30,40],[28,37],[30,36],[33,36],[36,37],[36,36],
+      /* 地中海东岸：叙利亚→黎巴嫩→以色列→西奈 */
+      [36,35],[36,34],[35,33],[35,31],[34,30],[34,29],
+      /* 阿拉伯半岛：红海沿岸→也门→阿曼 */
+      [35,28],[37,25],[38,23],[39,20],[41,17],[43,14],[44,12],
+      [46,13],[49,12],[52,16],[55,20],[57,24],
+      /* 霍尔木兹海峡→伊朗南岸→巴基斯坦（马克兰海岸） */
+      [58,25],[60,25],[62,26],[64,25],[66,25],[68,24],
+      /* 印度西海岸：古吉拉特→孟买→果阿→喀拉拉 */
+      [69,22],[71,21],[72,19],[72,17],[73,15],[74,13],[75,11],[76,9],[77,8],
+      /* 印度最南端（科摩林角）→东海岸北上 */
+      [78,8],[80,8],[80,11],[81,13],[82,16],[83,18],[85,20],[87,22],
+      /* 孟加拉国→缅甸→泰国→马来半岛 */
+      [88,22],[89,23],[92,20],[94,17],[96,14],[98,10],[100,7],[101,4],[103,1],
+      /* 马来半岛南端→越南海岸北上 */
+      [104,2],[105,5],[106,8],[108,11],[108,14],[108,17],[107,20],
+      /* 中国南海岸：广西→广东→福建→浙江→上海 */
+      [108,22],[110,20],[112,22],[114,23],[116,23],[118,24],[120,25],[121,28],[122,31],
+      /* 长江口→山东半岛→渤海湾→辽东半岛 */
+      [122,34],[121,36],[120,36],[122,37],[122,38],[121,39],[122,40],[124,40],
+      /* 朝鲜半岛：西海岸南下→釜山→东海岸北上 */
+      [125,39],[126,37],[126,35],[128,34],[129,35],[129,38],[130,42],
+      /* 俄罗斯远东海岸→堪察加半岛→白令海峡 */
+      [131,43],[133,44],[136,47],[139,50],[142,53],[145,56],
+      [149,59],[153,60],[157,59],[160,62],[163,64],[167,66],
+      [171,67],[175,68],[178,69],[180,70],
+      /* 北冰洋沿岸（东→西） */
+      [180,72],[170,72],[160,73],[150,73],[140,73],[130,73],
+      [120,73],[110,72],[100,72],[90,72],[82,72],[76,71],[70,70],[65,69],[62,68],[60,67],
+      /* 乌拉尔山脉南下（欧亚分界线） */
+      [60,62],[59,58],[57,54],[55,51],[53,48],[51,46],
+      [49,44],[46,43],[42,42],[38,42],[34,42],[31,41],[29,41]
+    ],[
+      /* 日本本州 */
+      [131,34],[133,34],[135,35],[137,36],[138,37],[139,38],[140,40],[141,41],
+      [140,39],[138,37],[136,35],[134,33],[132,33],[131,34]
+    ],[
+      /* 日本北海道 */
+      [140,42],[141,43],[143,44],[145,44],[145,43],[143,42],[141,41],[140,42]
+    ],[
+      /* 日本九州+四国 */
+      [130,31],[131,32],[132,33],[134,34],[134,33],[132,32],[131,31],[130,31]
+    ],[
+      /* 斯里兰卡 */
+      [80,7],[81,6],[82,7],[82,8],[81,10],[80,9],[80,7]
+    ],[
+      /* 台湾 */
+      [120,22],[121,23],[122,25],[122,24],[121,23],[121,22],[120,22]
+    ],[
+      /* 苏门答腊 */
+      [96,5],[98,3],[100,0],[102,-2],[104,-5],[105,-6],
+      [104,-6],[102,-4],[100,-2],[98,0],[96,3],[96,5]
+    ],[
+      /* 婆罗洲（加里曼丹） */
+      [109,2],[111,4],[114,5],[117,4],[118,1],[117,-1],
+      [115,-3],[112,-4],[110,-2],[109,0],[109,2]
+    ],[
+      /* 菲律宾群岛 */
+      [120,11],[121,14],[122,16],[122,19],[121,17],[120,15],[119,12],[120,11]
+    ],[
+      /* 爪哇 */
+      [105,-6],[108,-7],[111,-7],[114,-8],[114,-9],[111,-8],[108,-8],[105,-7],[105,-6]
+    ]]
+  },
+  europe:{
+    name:'欧洲', pct:1.93, labelLng:25, labelLat:52,
+    polys:[[
+      /* 伊比利亚半岛：葡萄牙→直布罗陀→地中海东岸 */
+      [-10,37],[-9,39],[-9,38],[-8,37],[-6,37],[-5,36],[-2,37],[0,38],[1,39],[2,40],[3,42],
+      /* 法国南海岸→意大利利古里亚海岸 */
+      [4,43],[6,43],[8,44],
+      /* 意大利西海岸（靴子形）：热那亚→罗马→那不勒斯→卡拉布里亚 */
+      [10,44],[11,43],[12,42],[13,41],[14,41],[15,40],[16,39],[16,38],
+      /* 靴尖→靴跟→亚得里亚海东岸北上 */
+      [17,39],[18,40],[17,41],[16,42],[15,43],[14,44],[13,46],
+      /* 斯洛文尼亚→克罗地亚→黑山→阿尔巴尼亚 */
+      [14,46],[15,45],[17,44],[18,43],[19,42],[20,40],
+      /* 希腊：伯罗奔尼撒半岛→爱琴海 */
+      [21,39],[22,38],[22,37],[23,36],[24,36],[25,37],[26,39],[27,40],[28,41],
+      /* 博斯普鲁斯→欧亚分界线北上（乌拉尔山脉） */
+      [29,41],[31,41],[34,42],[38,42],[42,42],
+      [46,43],[49,44],[51,46],[53,48],[55,51],[57,54],[59,58],[60,62],[60,67],
+      /* 北冰洋沿岸（俄罗斯北部→斯堪的纳维亚） */
+      [56,68],[50,68],[44,69],[38,70],[32,71],[28,71],[25,71],
+      /* 斯堪的纳维亚半岛（挪威→瑞典西南） */
+      [23,71],[20,70],[18,69],[16,67],[14,65],[12,63],[10,62],[8,60],[6,58],
+      /* 日德兰半岛→丹麦→北海 */
+      [8,58],[10,57],[12,56],[10,55],[8,55],
+      /* 荷兰→比利时→法国北部 */
+      [5,53],[4,52],[2,51],[0,50],[-1,49],
+      /* 布列塔尼→比斯开湾 */
+      [-3,49],[-4,48],[-2,47],[0,46],[1,45],
+      /* 法国南部→西班牙东北 */
+      [1,44],[0,43],[-2,44],[-4,43],
+      /* 伊比利亚北岸→葡萄牙 */
+      [-6,44],[-8,43],[-10,42],[-10,40],[-10,37]
+    ],[
+      /* 大不列颠岛 */
+      [-5,50],[-5,51],[-4,53],[-3,55],[-5,56],[-6,58],[-5,58],
+      [-3,57],[-1,56],[0,54],[2,53],[2,51],[0,51],[-2,50],[-4,50],[-5,50]
+    ],[
+      /* 爱尔兰岛 */
+      [-10,52],[-10,53],[-9,54],[-8,55],[-7,55],[-6,54],[-6,53],[-8,52],[-9,51],[-10,52]
+    ],[
+      /* 冰岛 */
+      [-24,64],[-22,65],[-19,66],[-16,66],[-14,65],[-15,64],[-18,63],[-22,64],[-24,64]
+    ]]
+  },
+  africa:{
+    name:'非洲', pct:5.85, labelLng:22, labelLat:5,
+    polys:[[
+      /* 摩洛哥→突尼斯→利比亚→埃及（地中海沿岸） */
+      [-6,35],[-3,36],[-1,36],[2,37],[5,37],[8,37],[10,37],
+      [11,34],[11,33],[14,33],[18,33],[20,32],[23,32],[25,32],[28,31],[30,31],
+      /* 苏伊士→红海西岸→厄立特里亚→吉布提 */
+      [33,30],[34,28],[36,24],[37,20],[38,17],[39,15],[40,14],[42,12],[43,11],
+      /* 索马里半岛（非洲之角） */
+      [44,11],[46,9],[48,6],[50,10],[50,12],
+      /* 索马里→肯尼亚→坦桑尼亚→莫桑比克 */
+      [49,5],[47,2],[44,0],[42,-2],[41,-5],[40,-8],[39,-11],
+      [37,-14],[36,-17],[35,-20],[35,-23],
+      /* 莫桑比克→南非（东海岸） */
+      [34,-26],[33,-28],[32,-30],[30,-32],[29,-33],
+      /* 好望角→大西洋海岸北上 */
+      [28,-34],[26,-34],[23,-34],[20,-34],[18,-33],[17,-30],
+      [16,-27],[15,-24],[13,-20],[12,-16],[12,-10],[12,-5],
+      /* 加蓬→喀麦隆→尼日利亚（几内亚湾） */
+      [10,-1],[10,2],[9,4],[8,5],[6,5],[4,5],[2,5],
+      [0,5],[-2,5],[-4,5],[-6,5],[-8,5],
+      /* 加纳→科特迪瓦→利比里亚→几内亚 */
+      [-10,6],[-12,8],[-14,10],[-15,11],
+      /* 塞内加尔→毛里塔尼亚→西撒哈拉 */
+      [-17,13],[-17,15],[-17,18],[-16,20],[-15,23],
+      [-14,26],[-12,28],[-10,30],[-8,32],[-6,35]
+    ],[
+      /* 马达加斯加 */
+      [44,-12],[46,-15],[48,-19],[49,-23],[49,-25],[47,-26],[45,-24],[44,-19],[43,-15],[44,-12]
+    ]]
+  },
+  northAmerica:{
+    name:'北美洲', pct:4.67, labelLng:-100, labelLat:48,
+    polys:[[
+      /* 阿拉斯加（白令海峡→太平洋沿岸） */
+      [-170,66],[-167,63],[-163,60],[-158,58],[-153,58],[-148,60],
+      [-144,62],[-140,60],
+      /* 加拿大太平洋沿岸→美国西海岸 */
+      [-137,58],[-133,56],[-131,54],[-129,52],[-127,49],[-125,47],
+      [-124,44],[-123,40],[-121,37],[-119,34],[-117,33],
+      /* 下加利福尼亚→墨西哥太平洋岸 */
+      [-115,32],[-113,30],[-110,28],[-107,24],[-105,21],[-103,19],
+      /* 中美洲 */
+      [-98,18],[-96,16],[-93,15],[-90,14],[-87,13],[-85,11],[-83,10],[-82,9],[-80,8],
+      /* 巴拿马→加勒比海→尤卡坦→墨西哥湾 */
+      [-80,10],[-82,14],[-84,16],[-87,18],[-88,20],[-90,22],[-90,25],
+      /* 墨西哥湾北岸→密西西比→路易斯安那 */
+      [-92,29],[-94,29],[-96,28],[-97,28],[-97,30],[-95,30],[-92,30],
+      [-90,29],[-88,30],[-86,30],[-85,30],
+      /* 佛罗里达半岛 */
+      [-84,29],[-83,28],[-82,26],[-81,25],[-80,25],[-80,26],[-81,28],[-81,30],
+      /* 美国东海岸：佐治亚→纽约→波士顿 */
+      [-80,32],[-79,33],[-77,35],[-76,37],[-75,39],[-74,40],[-72,41],
+      /* 新英格兰→加拿大海洋省 */
+      [-70,43],[-68,44],[-66,45],[-64,46],[-61,47],[-57,48],
+      [-55,50],[-56,52],[-58,54],[-60,56],
+      /* 拉布拉多半岛→哈德逊湾→加拿大北极群岛 */
+      [-63,58],[-66,60],[-70,62],[-75,63],[-80,64],[-84,66],
+      [-88,67],[-92,69],[-96,70],[-102,72],[-110,72],
+      [-120,72],[-130,71],[-138,70],[-145,67],[-150,63],
+      [-155,61],[-160,62],[-166,65],[-170,66]
+    ],[
+      /* 格陵兰 */
+      [-55,60],[-52,63],[-48,67],[-43,71],[-38,74],[-33,76],[-26,78],[-20,77],
+      [-19,74],[-22,71],[-27,68],[-33,65],[-40,63],[-48,61],[-53,60],[-55,60]
+    ],[
+      /* 古巴 */
+      [-85,22],[-83,23],[-80,23],[-77,21],[-75,20],[-78,20],[-82,21],[-85,22]
+    ]]
+  },
+  southAmerica:{
+    name:'南美洲', pct:3.44, labelLng:-56, labelLat:-15,
+    polys:[[
+      /* 哥伦比亚→委内瑞拉→圭亚那 */
+      [-78,10],[-76,8],[-74,6],[-72,5],[-70,7],[-68,10],[-65,11],
+      [-62,10],[-59,8],[-56,5],[-53,3],[-50,1],[-47,-1],
+      /* 巴西东北部突出（赤道附近）→东海岸 */
+      [-44,-2],[-41,-3],[-38,-4],[-35,-5],[-35,-8],[-35,-11],[-37,-13],[-39,-15],
+      [-39,-18],[-40,-21],[-42,-23],[-44,-23],[-46,-24],
+      /* 巴西南部→乌拉圭→阿根廷 */
+      [-48,-27],[-50,-29],[-52,-32],[-54,-34],[-56,-35],[-58,-37],
+      /* 布宜诺斯艾利斯→巴塔哥尼亚→火地岛 */
+      [-59,-39],[-62,-41],[-65,-44],[-67,-47],[-68,-50],[-69,-53],[-70,-55],
+      /* 智利海岸→秘鲁→厄瓜多尔→哥伦比亚 */
+      [-72,-52],[-74,-47],[-73,-43],[-72,-38],[-72,-34],[-71,-30],
+      [-70,-24],[-70,-18],[-75,-14],[-77,-10],[-79,-4],[-80,0],
+      [-80,4],[-78,8],[-78,10]
+    ]]
+  },
+  oceania:{
+    name:'大洋洲', pct:1.48, labelLng:135, labelLat:-25,
+    polys:[[
+      /* 澳大利亚（顺时针）：西澳北部→北领地 */
+      [114,-22],[115,-20],[117,-17],[120,-15],[123,-14],[126,-13],[129,-12],
+      [131,-12],[134,-12],
+      /* 阿纳姆地→约克角半岛 */
+      [136,-13],[137,-12],[136,-11],[133,-12],[131,-11],[131,-12],
+      [133,-12],[136,-13],[138,-13],[140,-12],[142,-11],[143,-11],
+      /* 卡彭塔利亚湾（凹陷） */
+      [141,-13],[140,-15],[139,-16],[140,-17],
+      /* 约克角东侧→昆士兰海岸 */
+      [142,-15],[144,-15],[146,-17],[148,-19],[150,-22],[151,-24],
+      /* 东海岸南下：新南威尔士→维多利亚 */
+      [153,-27],[153,-30],[152,-33],[151,-35],[150,-37],[148,-38],
+      /* 巴斯海峡→南澳→大澳大利亚湾 */
+      [146,-39],[143,-39],[140,-38],[137,-36],[134,-35],[131,-33],
+      /* 西澳南海岸→珀斯→西澳北部 */
+      [128,-34],[124,-34],[120,-35],[117,-35],[115,-34],
+      [114,-33],[114,-29],[113,-26],[114,-22]
+    ],[
+      /* 新西兰北岛 */
+      [173,-37],[175,-38],[177,-39],[178,-41],[177,-42],[175,-41],[174,-39],[173,-37]
+    ],[
+      /* 新西兰南岛 */
+      [167,-44],[169,-44],[171,-44],[172,-46],[171,-47],[169,-47],[168,-46],[167,-44]
+    ],[
+      /* 巴布亚新几内亚 */
+      [141,-3],[143,-4],[146,-5],[149,-6],[151,-6],[154,-5],[155,-7],
+      [153,-8],[149,-8],[146,-7],[143,-6],[141,-5],[141,-3]
+    ]]
+  },
+  antarctica:{
+    name:'南极洲', pct:2.70, labelLng:0, labelLat:-78,
+    polys:[[
+      /* 南极洲轮廓（含南极半岛凸出） */
+      [-180,-62],[-170,-65],[-160,-68],[-150,-66],[-140,-67],[-130,-69],
+      [-120,-71],[-110,-71],[-100,-72],[-90,-70],
+      /* 南极半岛（向南美洲方向伸出） */
+      [-80,-68],[-74,-65],[-66,-63],[-63,-65],[-60,-67],
+      /* 威德尔海→大西洋侧 */
+      [-55,-66],[-45,-68],[-35,-69],[-25,-70],[-15,-70],[-5,-70],
+      /* 印度洋侧→太平洋侧 */
+      [5,-70],[15,-70],[25,-69],[35,-68],[45,-67],[55,-66],
+      [65,-66],[75,-67],[85,-68],[95,-69],[105,-70],
+      [115,-68],[125,-67],[135,-66],[145,-67],[155,-69],[165,-68],[175,-65],[180,-62],
+      /* 覆盖至南极点 */
+      [180,-90],[-180,-90],[-180,-62]
+    ]]
+  }
+};
+
+const OCEANS = {
+  pacificOcean: { name:'太平洋', pct:34.97, labelLng:-155, labelLat:-5 },
+  atlanticOcean:{ name:'大西洋', pct:18.18, labelLng:-30, labelLat:10 },
+  indianOcean:  { name:'印度洋', pct:14.29, labelLng:75, labelLat:-20 },
+  arcticOcean:  { name:'北冰洋', pct:3.89, labelLng:0, labelLat:78 }
+};
+
+const ALL_REGIONS = {};
+Object.keys(CONTINENTS).forEach(k=>ALL_REGIONS[k]={...CONTINENTS[k],type:'continent',colored:false});
+Object.keys(OCEANS).forEach(k=>ALL_REGIONS[k]={...OCEANS[k],type:'ocean',colored:false});
+
+/* ============================================================
+   2. 工具函数
+   ============================================================ */
+const TEX_W = 2048, TEX_H = 1024;
+function lngToX(lng){ return ((lng+180)/360)*TEX_W; }
+function latToY(lat){ return ((90-lat)/180)*TEX_H; }
+
+function pointInPolygon(px, py, poly){
+  let inside = false;
+  for(let i=0,j=poly.length-1; i<poly.length; j=i++){
+    const xi=poly[i][0], yi=poly[i][1], xj=poly[j][0], yj=poly[j][1];
+    if((yi>py)!==(yj>py) && px<(xj-xi)*(py-yi)/(yj-yi)+xi) inside=!inside;
+  }
+  return inside;
+}
+
+function isPointInRegion(lng, lat, regionKey){
+  const r = CONTINENTS[regionKey];
+  if(!r||!r.polys) return false;
+  for(const poly of r.polys){
+    if(pointInPolygon(lng, lat, poly)) return true;
+  }
+  return false;
+}
+
+function getRegionAtPoint(lng, lat){
+  /* 1) 精确匹配：在某个大洲多边形内 */
+  for(const k of Object.keys(CONTINENTS)){
+    if(isPointInRegion(lng, lat, k)) return k;
+  }
+
+  /* 2) 不在大洲上 → 判断大洋 */
+  if(lat > 66) return 'arcticOcean';
+  if(lat < -60) return null;
+  if(lng > 130 || lng < -80) return 'pacificOcean';
+  if(lng >= -80 && lng <= 20) return 'atlanticOcean';
+  if(lng > 20 && lng <= 130){
+    return (lat < 30) ? 'indianOcean' : 'pacificOcean';
+  }
+  return 'pacificOcean';
+}
+
+/* ============================================================
+   3. 地球纹理绘制
+   ============================================================ */
+const texCanvas = document.createElement('canvas');
+texCanvas.width = TEX_W; texCanvas.height = TEX_H;
+const tCtx = texCanvas.getContext('2d');
+
+const OCEAN_BASE  = '#C8CDD4';   /* 未涂色大洋：浅灰色 */
+const OCEAN_COLORED = '#3B82D6'; /* 涂色大洋：蓝色（明亮蓝，非深蓝） */
+const LAND_BASE   = '#F5ECCE';   /* 未涂色大陆：浅黄色 */
+const LAND_COLORED= '#6BC46B';   /* 涂色大陆：绿色 */
+const LAND_BORDER = '#C8B88A';   /* 大陆边界线 */
+
+function drawEarthTexture(){
+  /* 背景：海洋 */
+  tCtx.fillStyle = OCEAN_BASE;
+  tCtx.fillRect(0, 0, TEX_W, TEX_H);
+
+  /* 着色的大洋区域 */
+  drawOceanColors();
+
+  /* 大洲 */
+  for(const k of Object.keys(CONTINENTS)){
+    const c = CONTINENTS[k];
+    const fillColor = ALL_REGIONS[k].colored ? LAND_COLORED : LAND_BASE;
+    for(const poly of c.polys){
+      drawPoly(tCtx, poly, fillColor, LAND_BORDER);
+    }
+  }
+
+  /* 标注文字 */
+  drawLabels();
+}
+
+function drawOceanColors(){
+  for(const k of Object.keys(OCEANS)){
+    if(!ALL_REGIONS[k].colored) continue;
+    tCtx.fillStyle = OCEAN_COLORED;
+    const zones = getOceanZones(k);
+    for(const z of zones){
+      tCtx.fillRect(z.x, z.y, z.w, z.h);
+    }
+  }
+}
+
+function getOceanZones(key){
+  /* 四大洋区域铺满整个画布，大陆多边形画在上层会自然盖住陆地部分 */
+  /* 每块多扩 1px 消除浮点数导致的亚像素接缝 */
+  const P = 1;
+  const yArctic = latToY(65);          /* 北极圈线 */
+  const hBelow  = TEX_H - yArctic;     /* 北极圈以下到底部的高度 */
+  switch(key){
+    case 'pacificOcean': return [
+      {x:lngToX(130)-P, y:yArctic-P, w:lngToX(180)-lngToX(130)+P, h:hBelow+P},
+      {x:0,             y:yArctic-P, w:lngToX(-80)+P,              h:hBelow+P}
+    ];
+    case 'atlanticOcean': return [
+      {x:lngToX(-80)-P, y:yArctic-P, w:lngToX(20)-lngToX(-80)+2*P, h:hBelow+P}
+    ];
+    case 'indianOcean': return [
+      {x:lngToX(20)-P, y:yArctic-P, w:lngToX(130)-lngToX(20)+2*P, h:hBelow+P}
+    ];
+    case 'arcticOcean': return [
+      {x:0, y:0, w:TEX_W, h:yArctic+P}
+    ];
+    default: return [];
+  }
+}
+
+function drawPoly(ctx, poly, fill, stroke){
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(lngToX(poly[0][0]), latToY(poly[0][1]));
+  for(let i=1;i<poly.length;i++) ctx.lineTo(lngToX(poly[i][0]), latToY(poly[i][1]));
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawLabels(){
+  tCtx.textAlign = 'center';
+  tCtx.textBaseline = 'middle';
+
+  /* 大洲标注 */
+  for(const k of Object.keys(CONTINENTS)){
+    const c = CONTINENTS[k];
+    const x = lngToX(c.labelLng), y = latToY(c.labelLat);
+    const colored = ALL_REGIONS[k].colored;
+
+    /* 极地纬度补偿：1/cos(lat) 抵消球面投影的横向压缩 */
+    const cosLat = Math.cos(Math.abs(c.labelLat) * Math.PI / 180);
+    const scaleX = 1 / Math.max(cosLat, 0.2);
+
+    tCtx.save();
+    tCtx.translate(x, y);
+    tCtx.scale(scaleX, 1);
+
+    tCtx.font = 'bold 30px "Microsoft YaHei","PingFang SC",sans-serif';
+    tCtx.fillStyle = colored ? '#1B6E1B' : '#8B7D45';
+    tCtx.strokeStyle = colored ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.5)';
+    tCtx.lineWidth = 3;
+    tCtx.strokeText(c.name, 0, 0);
+    tCtx.fillText(c.name, 0, 0);
+
+    if(!colored){
+      tCtx.font = '20px "Microsoft YaHei","PingFang SC",sans-serif';
+      tCtx.fillStyle = 'rgba(140,120,60,0.65)';
+      tCtx.fillText('（未涂色）', 0, 28);
+    }
+
+    tCtx.restore();
+  }
+
+  /* 大洋标注 */
+  for(const k of Object.keys(OCEANS)){
+    const o = OCEANS[k];
+    const x = lngToX(o.labelLng), y = latToY(o.labelLat);
+    const colored = ALL_REGIONS[k].colored;
+
+    const cosLat = Math.cos(Math.abs(o.labelLat) * Math.PI / 180);
+    const scaleX = 1 / Math.max(cosLat, 0.2);
+
+    tCtx.save();
+    tCtx.translate(x, y);
+    tCtx.scale(scaleX, 1);
+
+    tCtx.font = 'bold 28px "Microsoft YaHei","PingFang SC",sans-serif';
+    tCtx.fillStyle = colored ? '#FFFFFF' : '#7088A8';
+    tCtx.strokeStyle = colored ? 'rgba(0,40,120,0.8)' : 'rgba(40,60,90,0.6)';
+    tCtx.lineWidth = 3;
+    tCtx.strokeText(o.name, 0, 0);
+    tCtx.fillText(o.name, 0, 0);
+
+    if(!colored){
+      tCtx.font = '18px "Microsoft YaHei","PingFang SC",sans-serif';
+      tCtx.fillStyle = 'rgba(100,120,150,0.6)';
+      tCtx.fillText('（未涂色）', 0, 25);
+    }
+
+    tCtx.restore();
+  }
+}
+
+/* ============================================================
+   4. Three.js 场景搭建
+   ============================================================ */
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 2000);
+/* 初始视角朝向亚洲（lng≈90°E → 球体-Z面） */
+camera.position.set(0, 0.5, -3.2);
+
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 1.5;
+controls.maxDistance = 10;
+controls.enablePan = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.5;
+
+/* 星空背景 */
+(function createStars(){
+  const geo = new THREE.BufferGeometry();
+  const n = 6000;
+  const pos = new Float32Array(n*3);
+  const cols = new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    const r = 80 + Math.random()*400;
+    const theta = Math.random()*Math.PI*2;
+    const phi = Math.acos(2*Math.random()-1);
+    pos[i*3]   = r*Math.sin(phi)*Math.cos(theta);
+    pos[i*3+1] = r*Math.sin(phi)*Math.sin(theta);
+    pos[i*3+2] = r*Math.cos(phi);
+    const b = 0.5+Math.random()*0.5;
+    cols[i*3]=b; cols[i*3+1]=b; cols[i*3+2]=b+Math.random()*0.2;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color', new THREE.BufferAttribute(cols,3));
+  const mat = new THREE.PointsMaterial({size:1.2, vertexColors:true, sizeAttenuation:false});
+  scene.add(new THREE.Points(geo, mat));
+})();
+
+/* 远处的星球装饰 */
+function addPlanet(color, size, x, y, z){
+  const g = new THREE.SphereGeometry(size, 24, 24);
+  const m = new THREE.MeshStandardMaterial({color, roughness:0.8, metalness:0.1});
+  const p = new THREE.Mesh(g, m);
+  p.position.set(x, y, z);
+  scene.add(p);
+}
+addPlanet(0xC07040, 0.12, -6, 3, -15);    // 火星
+addPlanet(0xD4A050, 0.5, 12, -2, -30);    // 木星
+addPlanet(0xE8D8A0, 0.35, -15, 5, -25);   // 土星
+addPlanet(0x88AACC, 0.08, 4, -4, -10);    // 远处小行星
+
+/* 环境光 & 多方向平行光（消除背面过暗） */
+scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+dirLight.position.set(5, 3, 5);
+scene.add(dirLight);
+const dirLight2 = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight2.position.set(-5, -2, -5);
+scene.add(dirLight2);
+const dirLight3 = new THREE.DirectionalLight(0xaabbcc, 0.5);
+dirLight3.position.set(0, 5, -3);
+scene.add(dirLight3);
+
+/* 地球 */
+drawEarthTexture();
+const earthTexture = new THREE.CanvasTexture(texCanvas);
+earthTexture.colorSpace = THREE.SRGBColorSpace;
+const earthGeo = new THREE.SphereGeometry(1, 64, 64);
+const earthMat = new THREE.MeshStandardMaterial({
+  map: earthTexture,
+  roughness: 0.6,
+  metalness: 0.05,
+});
+const earth = new THREE.Mesh(earthGeo, earthMat);
+earth.scale.set(1, 0.998, 1); // 微扁椭球
+scene.add(earth);
+
+/* 大气光晕 */
+const glowGeo = new THREE.SphereGeometry(1.03, 64, 64);
+const glowMat = new THREE.ShaderMaterial({
+  uniforms:{ c:{value:0.4}, p:{value:4.0}, color:{value:new THREE.Color(0x4499ff)} },
+  vertexShader:`
+    varying vec3 vNormal;
+    void main(){
+      vNormal = normalize(normalMatrix * normal);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+    }`,
+  fragmentShader:`
+    uniform float c; uniform float p; uniform vec3 color;
+    varying vec3 vNormal;
+    void main(){
+      float intensity = pow(c - dot(vNormal, vec3(0,0,1.0)), p);
+      gl_FragColor = vec4(color, intensity * 0.5);
+    }`,
+  side: THREE.BackSide,
+  blending: THREE.AdditiveBlending,
+  transparent: true,
+});
+scene.add(new THREE.Mesh(glowGeo, glowMat));
+
+/* ============================================================
+   5. 交互：双击涂色（修正版）
+   ============================================================ */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+/* 用 pointerdown/pointerup 配对来排除拖拽 */
+let pdownTime = 0, pdownPos = {x:0,y:0};
+let lastTapTime = 0, lastTapPos = {x:0,y:0};
+
+renderer.domElement.addEventListener('pointerdown', e=>{
+  pdownTime = Date.now();
+  pdownPos = {x:e.clientX, y:e.clientY};
+});
+
+renderer.domElement.addEventListener('pointerup', e=>{
+  const dt = Date.now() - pdownTime;
+  const dx = e.clientX - pdownPos.x, dy = e.clientY - pdownPos.y;
+  const moveDist = Math.sqrt(dx*dx+dy*dy);
+  /* 拖拽超过 6px 或按住超过 300ms → 不是点击 */
+  if(moveDist > 6 || dt > 300) return;
+
+  /* 双击检测 */
+  const now = Date.now();
+  const dx2 = e.clientX - lastTapPos.x, dy2 = e.clientY - lastTapPos.y;
+  const tapDist = Math.sqrt(dx2*dx2+dy2*dy2);
+  if(now - lastTapTime < 500 && tapDist < 15){
+    handleDoubleClick(e);
+    lastTapTime = 0;
+  } else {
+    lastTapTime = now;
+    lastTapPos = {x:e.clientX, y:e.clientY};
+  }
+});
+
+function handleDoubleClick(e){
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX-rect.left)/rect.width)*2-1;
+  mouse.y = -((e.clientY-rect.top)/rect.height)*2+1;
+
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObject(earth);
+  if(intersects.length === 0) return;
+
+  /* 直接使用 UV 坐标（不自转时 UV 始终准确） */
+  const uv = intersects[0].uv;
+  if(!uv) return;
+
+  const lng = uv.x * 360 - 180;
+  const lat = uv.y * 180 - 90;  /* uv.y=1→北极(90°), uv.y=0→南极(-90°) */
+
+  const regionKey = getRegionAtPoint(lng, lat);
+  console.log(`双击: lng=${lng.toFixed(1)}, lat=${lat.toFixed(1)} → ${regionKey} (${ALL_REGIONS[regionKey]?.name||'无'})`);
+  if(!regionKey || !ALL_REGIONS[regionKey]) return;
+
+  /* 切换涂色状态 */
+  ALL_REGIONS[regionKey].colored = !ALL_REGIONS[regionKey].colored;
+
+  /* 重绘纹理 */
+  drawEarthTexture();
+  earthTexture.needsUpdate = true;
+
+  /* 更新饼状图 */
+  updatePieChart();
+}
+
+/* ============================================================
+   6. 饼状图
+   ============================================================ */
+const pieCanvas = document.getElementById('pie-canvas');
+const pCtx = pieCanvas.getContext('2d');
+
+function updatePieChart(){
+  const W = pieCanvas.width, H = pieCanvas.height;
+  const cx = W/2, cy = H/2, R = W*0.38;
+
+  pCtx.clearRect(0,0,W,H);
+
+  let greenPct = 0, bluePct = 0;
+  Object.keys(ALL_REGIONS).forEach(k=>{
+    if(!ALL_REGIONS[k].colored) return;
+    if(ALL_REGIONS[k].type==='continent') greenPct += ALL_REGIONS[k].pct;
+    else bluePct += ALL_REGIONS[k].pct;
+  });
+  const grayPct = Math.max(0, 100 - greenPct - bluePct);
+
+  const data = [];
+  if(greenPct>0) data.push({pct:greenPct, color:'#6BC46B', label:'大洲(绿)'});
+  if(bluePct>0) data.push({pct:bluePct, color:'#3B82D6', label:'大洋(蓝)'});
+  if(grayPct>0) data.push({pct:grayPct, color:'#555', label:'未涂色'});
+
+  const total = data.reduce((s,d)=>s+d.pct,0) || 1;
+  let startAngle = -Math.PI/2;
+
+  data.forEach(d=>{
+    const sweep = (d.pct/total)*Math.PI*2;
+    pCtx.beginPath();
+    pCtx.moveTo(cx, cy);
+    pCtx.arc(cx, cy, R, startAngle, startAngle+sweep);
+    pCtx.closePath();
+    pCtx.fillStyle = d.color;
+    pCtx.fill();
+    pCtx.strokeStyle = 'rgba(255,255,255,0.2)';
+    pCtx.lineWidth = 1;
+    pCtx.stroke();
+
+    /* 标注百分比 */
+    if(d.pct > 2){
+      const mid = startAngle + sweep/2;
+      const tx = cx + R*0.6*Math.cos(mid);
+      const ty = cy + R*0.6*Math.sin(mid);
+      pCtx.fillStyle = '#fff';
+      pCtx.font = 'bold 22px sans-serif';
+      pCtx.textAlign = 'center';
+      pCtx.textBaseline = 'middle';
+      pCtx.fillText(d.pct.toFixed(2)+'%', tx, ty);
+    }
+    startAngle += sweep;
+  });
+
+  /* 中心文字 */
+  pCtx.fillStyle = '#fff';
+  pCtx.font = 'bold 20px sans-serif';
+  pCtx.textAlign = 'center';
+  pCtx.textBaseline = 'middle';
+  pCtx.fillText('地球面积', cx, cy-10);
+  pCtx.font = '16px sans-serif';
+  pCtx.fillStyle = '#aaa';
+  pCtx.fillText('占比统计', cx, cy+14);
+
+  /* 图例 */
+  const legend = document.getElementById('pie-legend');
+  legend.innerHTML = '';
+  data.forEach(d=>{
+    if(d.label==='未涂色' && greenPct===0 && bluePct===0){
+      legend.innerHTML = '<div style="text-align:center;color:#888;padding:4px;">尚未涂色</div>';
+      return;
+    }
+    const row = document.createElement('div');
+    row.className = 'legend-row';
+    row.innerHTML = `<span class="legend-dot" style="background:${d.color}"></span>
+      <span>${d.label}：${d.pct.toFixed(2)}%</span>`;
+    legend.appendChild(row);
+  });
+}
+updatePieChart();
+
+/* 饼状图面板拖拽 */
+(function(){
+  const panel = document.getElementById('pie-panel');
+  let dragging=false, ox, oy, px, py;
+  panel.addEventListener('pointerdown', e=>{
+    if(e.target.tagName==='CANVAS') return;
+    dragging=true;
+    ox=e.clientX; oy=e.clientY;
+    const r=panel.getBoundingClientRect();
+    px=r.left; py=r.top;
+    panel.setPointerCapture(e.pointerId);
+  });
+  panel.addEventListener('pointermove', e=>{
+    if(!dragging) return;
+    const dx=e.clientX-ox, dy=e.clientY-oy;
+    panel.style.left = (px+dx)+'px';
+    panel.style.top = (py+dy)+'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+  });
+  panel.addEventListener('pointerup', ()=>dragging=false);
+})();
+
+/* ============================================================
+   7. 学生端 & 教师端
+   ============================================================ */
+const TOTAL_GROUPS = 11;
+const groupSelect = document.getElementById('group-select');
+for(let i=1;i<=TOTAL_GROUPS;i++){
+  const opt = document.createElement('option');
+  opt.value = i; opt.textContent = `第 ${i} 小组`;
+  groupSelect.appendChild(opt);
+}
+
+document.getElementById('submit-btn').addEventListener('click', ()=>{
+  const gid = groupSelect.value;
+  const data = {};
+  let uncolored = 0;
+  let greenPct = 0, bluePct = 0;
+  Object.keys(ALL_REGIONS).forEach(k=>{
+    data[k] = ALL_REGIONS[k].colored;
+    if(!ALL_REGIONS[k].colored) uncolored++;
+    else if(ALL_REGIONS[k].type==='continent') greenPct += ALL_REGIONS[k].pct;
+    else bluePct += ALL_REGIONS[k].pct;
+  });
+  const record = {
+    groupId: gid,
+    submitted: true,
+    time: new Date().toLocaleString('zh-CN'),
+    uncolored,
+    greenPct: +greenPct.toFixed(2),
+    bluePct: +bluePct.toFixed(2),
+    totalPct: +(greenPct+bluePct).toFixed(2),
+    data
+  };
+  localStorage.setItem('earth_group_'+gid, JSON.stringify(record));
+  alert(`第 ${gid} 小组提交成功！\n已涂色：${11-uncolored}/11\n绿色占比：${record.greenPct}%\n蓝色占比：${record.bluePct}%`);
+});
+
+document.getElementById('reset-btn').addEventListener('click', ()=>{
+  if(!confirm('确定要重置所有涂色吗？')) return;
+  Object.keys(ALL_REGIONS).forEach(k=>ALL_REGIONS[k].colored=false);
+  drawEarthTexture();
+  earthTexture.needsUpdate=true;
+  updatePieChart();
+  /* 重置相机到初始正南正北视角 */
+  controls.reset();
+});
+
+document.getElementById('teacher-btn').addEventListener('click', ()=>{
+  showTeacherPanel();
+});
+document.getElementById('back-btn').addEventListener('click', ()=>{
+  document.getElementById('teacher-panel').style.display='none';
+});
+
+function showTeacherPanel(){
+  const tbody = document.getElementById('teacher-tbody');
+  tbody.innerHTML = '';
+  for(let i=1;i<=TOTAL_GROUPS;i++){
+    const raw = localStorage.getItem('earth_group_'+i);
+    const tr = document.createElement('tr');
+    if(raw){
+      const d = JSON.parse(raw);
+      tr.innerHTML = `
+        <td>第 ${i} 小组</td>
+        <td class="status-yes">✅ 已提交<br><small>${d.time}</small></td>
+        <td>${d.uncolored}</td>
+        <td style="color:#6d6;">${d.greenPct}%</td>
+        <td style="color:#4af;">${d.bluePct}%</td>
+        <td style="font-weight:bold;">${d.totalPct}%</td>`;
+    } else {
+      tr.innerHTML = `
+        <td>第 ${i} 小组</td>
+        <td class="status-no">⏳ 未提交</td>
+        <td>11</td><td>-</td><td>-</td><td>-</td>`;
+    }
+    tbody.appendChild(tr);
+  }
+  document.getElementById('teacher-panel').style.display='block';
+}
+
+/* ============================================================
+   8. 动画循环 & 窗口适配
+   ============================================================ */
+function animate(){
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
